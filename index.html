@@ -131,9 +131,9 @@ border-radius: 12px; touch-action: none; -webkit-user-select: none; user-select:
 }
 .dpad { width: 54px; height: 54px; font-size: 20px; }
 .dpad:active, #actBtn:active { background: #e7c76a; color: #211e2d; }
-#actBtn { width: 92px; height: 92px; border-radius: 50%; font-family: 'Press Start 2P', monospace; font-size: 11px; }
+#actBtn { width: var(--ctl, 92px); height: var(--ctl, 92px); border-radius: 50%; font-family: 'Press Start 2P', monospace; font-size: 11px; }
 #joy {
-position: relative; width: 120px; height: 120px; border-radius: 50%;
+position: relative; width: var(--ctl, 92px); height: var(--ctl, 92px); border-radius: 50%;
 background: rgba(57,48,75,.75); border: 2px solid #e7c76a;
 touch-action: none; -webkit-user-select: none; user-select: none;
 }
@@ -256,15 +256,15 @@ html.touch #touchPad { flex: none; margin: 0; padding: 4px 22px 10px; }
   html.touch body.on-title header, html.touch body.on-title #missionBar { display: none; }
   html.touch #gameCanvas { border-radius: 0; box-shadow: none; }
   html.touch #touchPad {
-    --joy: clamp(84px, 26dvh, 118px);
+    --joy: clamp(84px, 26dvh, 118px); --ctl: calc(var(--joy) * .72);
     position: absolute; inset: 0; z-index: 20; margin: 0; padding: 0 14px 14px !important;
     align-items: flex-end; justify-content: space-between; pointer-events: none;
   }
   html.touch #touchPad * { pointer-events: none; }
   html.touch #touchPad button, html.touch #touchPad #joy { pointer-events: auto; }
-  html.touch #joy { width: var(--joy); height: var(--joy); opacity: .6; }
+  html.touch #joy { width: var(--ctl); height: var(--ctl); opacity: .6; }
   html.touch #joy.on { opacity: .95; }
-  html.touch #actBtn { width: calc(var(--joy) * .72); height: calc(var(--joy) * .72); font-size: 10px; opacity: .55; }
+  html.touch #actBtn { width: var(--ctl); height: var(--ctl); font-size: 10px; opacity: .55; }
   html.touch #actBtn:active { opacity: .95; }
 }
 /* small-height windows: compact popups so everything fits */
@@ -487,6 +487,12 @@ const $ = id => document.getElementById(id);
 const show = id => $(id).classList.remove("hidden");
 const hide = id => $(id).classList.add("hidden");
 const IS_TOUCH = document.documentElement.classList.contains("touch");
+/* Level 1 size boost: phone +10 % (wall height stays the same on screen), PC / tablet +25 % (walls grow too) */
+const IS_PHONE = document.documentElement.classList.contains("phone");
+const L1_ZOOM = IS_PHONE ? 1.10 : 1.25;
+const L1_WALL = IS_PHONE ? 1 / L1_ZOOM : 1;
+const BUBBLE_K = IS_PHONE ? 1 : 0.95;   // speech bubbles on PC / tablet / iPad: 5 % smaller
+const CAM = {x: 0, y: 0, z: 1};
 const IOS_PHONE = /iPhone|iPod/.test(navigator.userAgent);
 const padMQ = window.matchMedia("(orientation: landscape)");
 /* size the game picture to the largest 1000:680 (or wider title) box that fits its area */
@@ -1168,9 +1174,9 @@ function canvasClick(e) {
   if (dialogue) { advance(); return; }
   if (auto) return;
   const rect = canvas.getBoundingClientRect();
-  const sc = scene === "lobby" ? LB.s : 1;
-  const x = (e.clientX - rect.left) * canvas.width / rect.width / sc;
-  const y = (e.clientY - rect.top) * canvas.height / rect.height / sc;
+  const sc = scene === "lobby" ? LB.s : CAM.z, ox = scene === "rooms" ? CAM.x : 0, oy = scene === "rooms" ? CAM.y : 0;
+  const x = (e.clientX - rect.left) * canvas.width / rect.width / sc + ox;
+  const y = (e.clientY - rect.top) * canvas.height / rect.height / sc + oy;
   const minR = Math.min(70, 30 / (rect.width / canvas.width)) / sc; // ~30px finger-sized target on screen
   const t = interactables().find(o => Math.hypot(x-o.x, y-o.y) < Math.max(o.click, minR));
   if (t) {
@@ -1184,11 +1190,11 @@ function canvasClick(e) {
    so every element grows together with the screen instead of floating in a bigger empty floor. */
 const LB = {};
 function layoutLobby(W, H) {
-  const s = Math.max(1, Math.min(1.5, Math.min(W / 900, H / 520)));
-  const vw = W / s, vh = H / s, wallH = 150, cx = vw / 2;
+  const s = Math.max(1, Math.min(1.5, Math.min(W / 900, H / 520))) * L1_ZOOM;
+  const vw = W / s, vh = H / s, wallH = Math.round(150 * L1_WALL), cx = vw / 2;
   const cH = Math.round(Math.max(190, Math.min(260, vh * 0.36))), cW = Math.round(cH * 1.54);
   const cCy = Math.round(wallH + (vh - wallH) * 0.58);
-  Object.assign(LB, {s, vw, vh, wallH, cx, deskY: 175, cW, cH, cCy,
+  Object.assign(LB, {s, vw, vh, wallH, cx, winL: Math.min(380, cx - 30), winR: Math.min(300, cx - 100), candX: Math.min(260, cx - 130), deskY: 175, cW, cH, cCy,
     px: Math.max(70, Math.round(cx - cW / 2 - 140)), py: cCy - 20,
     sx: Math.round(vw - 180), sy: wallH + 110, minY: wallH + 95});
 }
@@ -1202,7 +1208,7 @@ function layoutRooms() {
   const dx = Math.round((rw - 450) / 2), dy = Math.round((rh - 285) / 2);
   rooms.forEach((r, i) => {
     r.w = rw; r.h = rh; r.x = M + (i % 2) * (rw + GX); r.y = M + (i >> 1) * (rh + GT);
-    r.dx = dx; r.dy = dy; r.wh = 60 + dy;                                   // wh = height of the back wall
+    r.dx = dx; r.dy = dy; r.wh = Math.round((60 + dy) * L1_WALL);                                   // wh = height of the back wall
     r.letter.x = r.x + dx + ROOM_BASE[i].lx; r.letter.y = r.y + dy + ROOM_BASE[i].ly;
   });
   const cx = M + rw + GX / 2, cy = M + rh + GT / 2;
@@ -1216,6 +1222,13 @@ function layoutRooms() {
   ROOM_DOORS.forEach(d => ROOM_WALK.push([d.x - 16, d.y1, d.x + 16, d.y2]));                 // doorways
 }
 layoutRooms();
+/* Rooms camera: follows the player at L1_ZOOM so furniture, characters, walls and bubbles all render larger */
+function updateCam() {
+  const z = L1_ZOOM, vw = canvas.width / z, vh = canvas.height / z;
+  CAM.z = z;
+  CAM.x = Math.round(Math.max(0, Math.min(canvas.width - vw, player.x - vw / 2)));
+  CAM.y = Math.round(Math.max(0, Math.min(canvas.height - vh, player.y - vh / 2)));
+}
 const inWalk = (x, y) => ROOM_WALK.some(r => x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]);
 function canStandRooms(px, py) {                 // the whole footprint (feet area) must be on walkable ground, so no clipping through walls
   for (let dx = -8; dx <= 8; dx += 2) for (const dy of [4, 8.5, 13]) if (!inWalk(px + dx, py + dy)) return false;
@@ -1319,7 +1332,7 @@ function draw() {
   if (scene === "level2") return;
   if (scene === "title") { drawTitle(); return; }
   ctx.save();
-  if (scene === "lobby") { ctx.scale(LB.s, LB.s); drawLobby(); } else drawRoomsScene();
+  if (scene === "lobby") { ctx.scale(LB.s, LB.s); drawLobby(); } else { updateCam(); ctx.scale(CAM.z, CAM.z); ctx.translate(-CAM.x, -CAM.y); drawRoomsScene(); }
   drawPlayer();
   if (active && !dialogue && !auto) drawPrompt(active);
   if (dialogue) drawBubble();
@@ -1327,10 +1340,12 @@ function draw() {
     if (Date.now() > hintMsg.until) hintMsg = null;
     else {
       ctx.save();
-      ctx.font = '600 16px Kanit, sans-serif'; ctx.textAlign = "center";
-      const w = ctx.measureText(hintMsg.text).width + 32, y = scene === "rooms" ? canvas.height - 35 : 20, hx = scene === "rooms" ? canvas.width / 2 : LB.vw / 2;
-      ctx.fillStyle = "rgba(20,14,26,.85)"; ctx.beginPath(); ctx.roundRect(hx - w/2, y, w, 28, 8); ctx.fill();
-      ctx.fillStyle = "#ffe9a0"; ctx.fillText(hintMsg.text, hx, y + 20);
+      const inRooms = scene === "rooms", hz = inRooms ? CAM.z : 1;
+      if (inRooms) ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.font = `600 ${16 * hz}px Kanit, sans-serif`; ctx.textAlign = "center";
+      const w = ctx.measureText(hintMsg.text).width + 32 * hz, y = inRooms ? canvas.height - 35 * hz : 20, hx = inRooms ? canvas.width / 2 : LB.vw / 2;
+      ctx.fillStyle = "rgba(20,14,26,.85)"; ctx.beginPath(); ctx.roundRect(hx - w/2, y, w, 28 * hz, 8 * hz); ctx.fill();
+      ctx.fillStyle = "#ffe9a0"; ctx.fillText(hintMsg.text, hx, y + 20 * hz);
       ctx.restore();
     }
   }
@@ -1371,8 +1386,8 @@ function drawLobby() {
 
   ctx.fillStyle = "#3a2825"; ctx.fillRect(cx-170,14,340,56);
   ctx.fillStyle = "#f2d58b"; ctx.font = '14px "Press Start 2P"'; ctx.textAlign = "center"; ctx.fillText("THE SPIRIT INN",cx,50); ctx.textAlign = "left";
-  drawWindow(cx-380,42); drawWindow(cx+300,42); drawLantern(cx-210,0,3,10); drawLantern(cx+210,0,3,10);
-  drawCandles(cx-260,86); drawPlant(60,wallH+10);
+  drawWindow(cx-LB.winL,42); drawWindow(cx+LB.winR,42); drawLantern(cx-210,0,3,10); drawLantern(cx+210,0,3,10);
+  drawCandles(cx-LB.candX,86); drawPlant(60,wallH+10);
 
   drawPerson(cx,185,"#a2c4a0","#5b3b2e");
   ctx.fillStyle = "#a66b55"; ctx.fillRect(cx-126,186,252,12);
@@ -1397,7 +1412,7 @@ function drawPrompt(o) {
 }
 
 function drawBubble() {
-  const L = dialogue.lines[dialogue.i], a = speakers[L.who](), k = uiScale();
+  const L = dialogue.lines[dialogue.i], a = speakers[L.who](), k = uiScale() * BUBBLE_K;
   ctx.font = "bold 15px Kanit, sans-serif";
   const maxW = 330, lh = 20, lines = [[]];
   let w = 0;
@@ -1411,9 +1426,10 @@ function drawBubble() {
   let bx, by;
   if (L.side === "left") { bx = a.x-W-34; by = a.y-H/2+10; }
   else { bx = a.x-W/2; by = a.y-H-24; }
-  const X1 = scene === "lobby" ? LB.vw - 8 : canvas.width - 8;
-  bx = Math.max(a.x+(8-a.x)/k, Math.min(a.x+(X1-a.x)/k-W, bx));
-  by = Math.max(a.y+(8-a.y)/k, by);
+  const inLobby = scene === "lobby", vx0 = inLobby ? 0 : CAM.x, vy0 = inLobby ? 0 : CAM.y;
+  const X1 = (inLobby ? LB.vw : CAM.x + canvas.width / CAM.z) - 8;
+  bx = Math.max(a.x+(vx0+8-a.x)/k, Math.min(a.x+(X1-a.x)/k-W, bx));
+  by = Math.max(a.y+(vy0+8-a.y)/k, by);
   ctx.save(); ctx.translate(a.x,a.y); ctx.scale(k,k); ctx.translate(-a.x,-a.y);
 
   ctx.lineWidth = 3; ctx.strokeStyle = "#2a2330"; ctx.fillStyle = "#fffdf5";
