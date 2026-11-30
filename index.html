@@ -284,6 +284,15 @@ html.touch #touchPad { flex: none; margin: 0; padding: 4px 22px 10px; }
   #letterBody img { max-height: calc(100dvh - 120px) !important; }
 }
 
+/* ===== Title / level-select screen: no frame, no bars - the night scene fills the entire display ===== */
+body.on-title {
+  padding: 0;
+  background: linear-gradient(#050814 0, #1f2e54 78%, #080d1c 78%);
+}
+body.on-title header, body.on-title #missionBar, body.on-title #ctrlBar, body.on-title #rotHint { display: none !important; }
+body.on-title main { padding: 0; gap: 0; max-width: none; margin: 0; }
+body.on-title #gameCanvas { border-radius: 0; box-shadow: none; }
+
 /* ===== Fullscreen button (phones / tablets, top-right) + desktop fullscreen gate ===== */
 #fsBtn {
   position: fixed; z-index: 120; display: none; align-items: center; justify-content: center;
@@ -489,10 +498,13 @@ function fit() {
   const w = st.clientWidth, h = st.clientHeight;
   if (w < 10 || h < 10) return;
   const ar = canvas.width / canvas.height;
-  let cw = w, ch = w / ar;
-  if (ch > h) { ch = h; cw = h * ar; }
-  canvas.style.width = Math.floor(cw) + "px";
-  canvas.style.height = Math.floor(ch) + "px";
+  let cw = w, ch = w / ar, round = Math.floor;
+  if (typeof scene !== "undefined" && scene === "title" && Math.abs(w / h - ar) / ar < 0.04) {
+    if (ch < h) { ch = h; cw = h * ar; }          // cover: fill every pixel of the screen
+    round = Math.ceil;
+  } else if (ch > h) { ch = h; cw = h * ar; }
+  canvas.style.width = round(cw) + "px";
+  canvas.style.height = round(ch) + "px";
 }
 function placePad() {
   const pad = $("touchPad"), sec = document.querySelector("main > section"), main = document.querySelector("main");
@@ -1025,8 +1037,9 @@ function drawTitle() {
 // phone/tablet in landscape: the title scene is drawn as wide as the screen (no black side bars);
 // the game itself stays 1000 x 680
 function applyCanvasMode() {
-  const wide = scene === "title" && IS_TOUCH && window.matchMedia("(orientation: landscape)").matches;
-  const ar = wide ? Math.max(1000/680, Math.min(2.6, innerWidth / innerHeight)) : 1000/680;
+  const wide = scene === "title";
+  const st = $("stage"), sw = (st && st.clientWidth) || innerWidth, sh = (st && st.clientHeight) || innerHeight;
+  const ar = wide ? Math.max(1000/680, Math.min(3, sw / sh)) : 1000/680;
   const W = Math.round(680 * ar / 4) * 4;
   if (canvas.width !== W) canvas.width = W;
   document.documentElement.style.setProperty("--ar", (W / 680).toFixed(4));
@@ -1037,7 +1050,7 @@ window.addEventListener("orientationchange", () => { setTimeout(applyCanvasMode,
 
 function init() {
   setupTouch();
-  if (window.ResizeObserver) new ResizeObserver(fit).observe($("stage"));
+  if (window.ResizeObserver) new ResizeObserver(() => { if (scene === "title") applyCanvasMode(); else fit(); }).observe($("stage"));
   if (window.visualViewport) visualViewport.addEventListener("resize", fit);
   document.addEventListener("gesturestart", e => e.preventDefault());
   if (IS_TOUCH) document.addEventListener("contextmenu", e => e.preventDefault());
