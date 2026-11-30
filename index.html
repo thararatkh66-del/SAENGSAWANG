@@ -680,8 +680,8 @@ const missions = [
 ];
 const speakers = {
   detective: () => ({x: player.x, y: player.y - 38}),
-  staff: () => ({x: 500, y: 179}),
-  police: () => ({x: 150, y: 402})
+  staff: () => ({x: LB.cx, y: LB.deskY - 26}),
+  police: () => ({x: LB.px, y: LB.py - 38})
 };
 
 let found, score = 0, scene, stage, allDone;
@@ -732,10 +732,10 @@ const anyModal = () => ["letterModal","meetingModal","endModal"].some(id => !$(i
 function beginCase() {
   found = [false,false,false,false]; allDone = false;
   scene = "lobby"; dialogue = null; active = null; applyCanvasMode();
-  player.x = 500; player.y = 700; player.dx = player.dy = 0;
+  player.x = LB.cx; player.y = LB.vh + 20; player.dx = player.dy = 0;
   ["letterModal","meetingModal","endModal"].forEach(hide);
   updateHud(); setStage(0);
-  walkTo(500, 285, () => say([
+  walkTo(LB.cx, LB.deskY + 80, () => say([
     {who:"detective", side:"left", text:"Good evening! I am a detective. I have a case to solve."},
     {who:"detective", side:"left", text:`Excuse me. What is the meaning of "${cur.word}"?`},
     {who:"staff", text:"Hmm... I cannot tell you the answer myself."},
@@ -1061,8 +1061,7 @@ function applyCanvasMode() {
   }
   if (canvas.width !== W) canvas.width = W;
   if (canvas.height !== H) canvas.height = H;
-  VIEW.ox = scene === "lobby" ? Math.round((W - 1000) / 2) : 0;
-  VIEW.oy = scene === "lobby" ? Math.round((H - 680) / 2) : 0;
+  layoutLobby(W, H);
   layoutRooms();
   document.documentElement.style.setProperty("--ar", (W / H).toFixed(4));
   fit();
@@ -1104,7 +1103,7 @@ function walkTo(tx, ty, cb) { auto = {tx, ty, cb}; }
 function goScene(sc) {
   scene = sc; player.dx = player.dy = 0;
   if (sc === "rooms") { player.x = ROOM_GEO.sx; player.y = ROOM_GEO.sy; }
-  else { player.x = 820; player.y = 345; }
+  else { player.x = LB.sx; player.y = LB.sy + 55; }
 }
 
 function talkStaff() {
@@ -1132,9 +1131,9 @@ function interactables() {
     return a;
   }
   return [
-    {x:500, y:205, click:55, near:110, label:"TALK", act:talkStaff},
-    {x:150, y:440, click:45, near:100, label:"TALK", act:talkPolice},
-    {x:875, y:335, click:55, near:100, label:"ROOMS", act:() => goScene("rooms")}
+    {x:LB.cx, y:LB.deskY, click:55, near:110, label:"TALK", act:talkStaff},
+    {x:LB.px, y:LB.py, click:45, near:100, label:"TALK", act:talkPolice},
+    {x:LB.sx + 55, y:LB.sy + 45, click:55, near:100, label:"ROOMS", act:() => goScene("rooms")}
   ];
 }
 
@@ -1169,9 +1168,10 @@ function canvasClick(e) {
   if (dialogue) { advance(); return; }
   if (auto) return;
   const rect = canvas.getBoundingClientRect();
-  const x = (e.clientX - rect.left) * canvas.width / rect.width - (scene === "lobby" ? VIEW.ox : 0);
-  const y = (e.clientY - rect.top) * canvas.height / rect.height - (scene === "lobby" ? VIEW.oy : 0);
-  const minR = Math.min(70, 30 / (rect.width / canvas.width)); // ~30px finger-sized target on screen
+  const sc = scene === "lobby" ? LB.s : 1;
+  const x = (e.clientX - rect.left) * canvas.width / rect.width / sc;
+  const y = (e.clientY - rect.top) * canvas.height / rect.height / sc;
+  const minR = Math.min(70, 30 / (rect.width / canvas.width)) / sc; // ~30px finger-sized target on screen
   const t = interactables().find(o => Math.hypot(x-o.x, y-o.y) < Math.max(o.click, minR));
   if (t) {
     if (Math.hypot(player.x-t.x, player.y-t.y) < t.near) t.act();
@@ -1180,7 +1180,19 @@ function canvasClick(e) {
 }
 
 /* Rooms scene: the player can only stand on room floors, the cross-shaped corridor and the 4 doorways */
-const VIEW = {ox: 0, oy: 0};                         // lobby is centred inside a bigger canvas
+/* Lobby: the whole room is drawn bigger (LB.s) and re-laid-out inside the shrunken logical view vw x vh,
+   so every element grows together with the screen instead of floating in a bigger empty floor. */
+const LB = {};
+function layoutLobby(W, H) {
+  const s = Math.max(1, Math.min(1.5, Math.min(W / 900, H / 520)));
+  const vw = W / s, vh = H / s, wallH = 150, cx = vw / 2;
+  const cH = Math.round(Math.max(190, Math.min(260, vh * 0.36))), cW = Math.round(cH * 1.54);
+  const cCy = Math.round(wallH + (vh - wallH) * 0.58);
+  Object.assign(LB, {s, vw, vh, wallH, cx, deskY: 175, cW, cH, cCy,
+    px: Math.max(70, Math.round(cx - cW / 2 - 140)), py: cCy - 20,
+    sx: Math.round(vw - 180), sy: wallH + 110, minY: wallH + 95});
+}
+layoutLobby(1000, 680);
 const ROOM_BASE = rooms.map(r => ({lx: r.letter.x - r.x, ly: r.letter.y - r.y}));   // letter position inside its room (design size)
 let ROOM_DOORS = [], ROOM_WALK = [], ROOM_GEO = {cx: 500, cy: 337, sx: 500, sy: 405};
 /* The four rooms grow to fill the whole canvas (furniture keeps its size and stays centred in its room). */
@@ -1229,9 +1241,9 @@ function update() {
       if (!canStandRooms(player.x, player.y)) { player.x = ROOM_GEO.sx; player.y = ROOM_GEO.sy; }
     } else {
       player.x += mx; player.y += my;
-      const minY = scene === "lobby" ? 275 : 12;
-      player.x = Math.max(12, Math.min(1000-12, player.x));          // lobby world is always 1000 x 680
-      player.y = Math.max(minY, Math.min(680-12, player.y));
+      const minY = scene === "lobby" ? LB.minY : 12;
+      player.x = Math.max(12, Math.min(LB.vw-12, player.x));
+      player.y = Math.max(minY, Math.min(LB.vh-12, player.y));
     }
   }
   active = dialogue ? null : (interactables().find(o => Math.hypot(player.x-o.x, player.y-o.y) < o.near) || null);
@@ -1307,7 +1319,7 @@ function draw() {
   if (scene === "level2") return;
   if (scene === "title") { drawTitle(); return; }
   ctx.save();
-  if (scene === "lobby") { ctx.translate(VIEW.ox, VIEW.oy); drawLobby(); } else drawRoomsScene();
+  if (scene === "lobby") { ctx.scale(LB.s, LB.s); drawLobby(); } else drawRoomsScene();
   drawPlayer();
   if (active && !dialogue && !auto) drawPrompt(active);
   if (dialogue) drawBubble();
@@ -1316,7 +1328,7 @@ function draw() {
     else {
       ctx.save();
       ctx.font = '600 16px Kanit, sans-serif'; ctx.textAlign = "center";
-      const w = ctx.measureText(hintMsg.text).width + 32, y = scene === "rooms" ? canvas.height - 35 : 20, hx = scene === "rooms" ? canvas.width / 2 : 500;
+      const w = ctx.measureText(hintMsg.text).width + 32, y = scene === "rooms" ? canvas.height - 35 : 20, hx = scene === "rooms" ? canvas.width / 2 : LB.vw / 2;
       ctx.fillStyle = "rgba(20,14,26,.85)"; ctx.beginPath(); ctx.roundRect(hx - w/2, y, w, 28, 8); ctx.fill();
       ctx.fillStyle = "#ffe9a0"; ctx.fillText(hintMsg.text, hx, y + 20);
       ctx.restore();
@@ -1347,33 +1359,33 @@ function drawPerson(x,y,body,hat) {
 }
 
 function drawLobby() {
-  const ox = VIEW.ox, oy = VIEW.oy, FW = 1000 + 2*ox;
-  ctx.fillStyle = "#5a3e3a"; ctx.fillRect(-ox,-oy,FW,180+oy);
+  const {vw, vh, wallH, cx, cW, cH, cCy, px, py, sx, sy} = LB;
+  ctx.fillStyle = "#5a3e3a"; ctx.fillRect(0,0,vw,wallH);
   ctx.fillStyle = "#7a5148";
-  for (let x=-Math.ceil(ox/50)*50;x<1000+ox;x+=50) ctx.fillRect(x,-oy,4,180+oy);
-  ctx.fillStyle = "#c79a6b"; ctx.fillRect(-ox,180,FW,500+oy);
+  for (let x=0;x<vw;x+=50) ctx.fillRect(x,0,4,wallH);
+  ctx.fillStyle = "#c79a6b"; ctx.fillRect(0,wallH,vw,vh-wallH);
   ctx.strokeStyle = "rgba(89,63,57,.2)"; ctx.lineWidth = 2;
-  for (let y=180;y<680+oy;y+=40) ctx.strokeRect(-ox,y,FW,40);
-  ctx.fillStyle = "#8f4a55"; ctx.fillRect(300,330,400,260);
-  ctx.strokeStyle = "#e7c76a"; ctx.strokeRect(312,342,376,236);
+  for (let y=wallH;y<vh;y+=40) ctx.strokeRect(0,y,vw,40);
+  ctx.fillStyle = "#8f4a55"; ctx.fillRect(cx-cW/2,cCy-cH/2,cW,cH);
+  ctx.strokeStyle = "#e7c76a"; ctx.strokeRect(cx-cW/2+12,cCy-cH/2+12,cW-24,cH-24);
 
-  ctx.fillStyle = "#3a2825"; ctx.fillRect(330,20,340,60);
-  ctx.fillStyle = "#f2d58b"; ctx.font = '14px "Press Start 2P"'; ctx.textAlign = "center"; ctx.fillText("THE SPIRIT INN",500,58); ctx.textAlign = "left";
-  drawWindow(120,60); drawWindow(800,60); drawLantern(290,0,3,10); drawLantern(710,0,3,10);
-  drawCandles(240,110); drawPlant(60,190);
+  ctx.fillStyle = "#3a2825"; ctx.fillRect(cx-170,14,340,56);
+  ctx.fillStyle = "#f2d58b"; ctx.font = '14px "Press Start 2P"'; ctx.textAlign = "center"; ctx.fillText("THE SPIRIT INN",cx,50); ctx.textAlign = "left";
+  drawWindow(cx-380,42); drawWindow(cx+300,42); drawLantern(cx-210,0,3,10); drawLantern(cx+210,0,3,10);
+  drawCandles(cx-260,86); drawPlant(60,wallH+10);
 
-  drawPerson(500,215,"#a2c4a0","#5b3b2e");
-  ctx.fillStyle = "#a66b55"; ctx.fillRect(374,216,252,12);
-  ctx.fillStyle = "#845548"; ctx.fillRect(380,228,240,32);
-  ctx.fillStyle = "#e7c76a"; ctx.fillRect(560,206,14,10);
-  ctx.fillStyle = "#f2d58b"; ctx.font = '8px "Press Start 2P"'; ctx.textAlign = "center"; ctx.fillText("SERVICE",500,249); ctx.textAlign = "left";
+  drawPerson(cx,185,"#a2c4a0","#5b3b2e");
+  ctx.fillStyle = "#a66b55"; ctx.fillRect(cx-126,186,252,12);
+  ctx.fillStyle = "#845548"; ctx.fillRect(cx-120,198,240,32);
+  ctx.fillStyle = "#e7c76a"; ctx.fillRect(cx+60,176,14,10);
+  ctx.fillStyle = "#f2d58b"; ctx.font = '8px "Press Start 2P"'; ctx.textAlign = "center"; ctx.fillText("SERVICE",cx,219); ctx.textAlign = "left";
 
-  for (let i=0;i<5;i++) { ctx.fillStyle = i%2 ? "#8c5a48" : "#a66b55"; ctx.fillRect(820,290+i*18,110,18); }
-  ctx.fillStyle = "#f2d58b"; ctx.font = '8px "Press Start 2P"'; ctx.fillText("ROOMS 1-4 ▲",812,278);
+  for (let i=0;i<5;i++) { ctx.fillStyle = i%2 ? "#8c5a48" : "#a66b55"; ctx.fillRect(sx,sy+i*18,110,18); }
+  ctx.fillStyle = "#f2d58b"; ctx.font = '8px "Press Start 2P"'; ctx.fillText("ROOMS 1-4 ▲",sx-8,sy-12);
 
-  drawPerson(150,440,"#3e5f8a","#22304a");
-  ctx.fillStyle = "#f2d58b"; ctx.fillText("POLICE",118,478);
-  ctx.fillStyle = "#4a332e"; ctx.fillRect(440,664,120,16);
+  drawPerson(px,py,"#3e5f8a","#22304a");
+  ctx.fillStyle = "#f2d58b"; ctx.fillText("POLICE",px-32,py+38);
+  ctx.fillStyle = "#4a332e"; ctx.fillRect(cx-60,vh-16,120,16);
 }
 
 function drawPrompt(o) {
@@ -1399,7 +1411,7 @@ function drawBubble() {
   let bx, by;
   if (L.side === "left") { bx = a.x-W-34; by = a.y-H/2+10; }
   else { bx = a.x-W/2; by = a.y-H-24; }
-  const X1 = scene === "lobby" ? 992 : canvas.width - 8;
+  const X1 = scene === "lobby" ? LB.vw - 8 : canvas.width - 8;
   bx = Math.max(a.x+(8-a.x)/k, Math.min(a.x+(X1-a.x)/k-W, bx));
   by = Math.max(a.y+(8-a.y)/k, by);
   ctx.save(); ctx.translate(a.x,a.y); ctx.scale(k,k); ctx.translate(-a.x,-a.y);
