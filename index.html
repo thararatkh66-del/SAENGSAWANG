@@ -1412,7 +1412,7 @@ function update(k) {
 
 
 /* ---------- Scope mode: cases 6-10 show the picture clue through a zoomable lens ---------- */
-const scopeMode = () => caseNo > 5;
+const scopeMode = () => false;   // zoom-in lens removed: cases 6-10 show the plain picture like cases 1-5
 function scopeHTML(src, small) {
   return `<div class="scope${small ? " sm" : ""}"><img src="${src}" alt="Clue picture" draggable="false"><div class="sc-lens"></div><div class="sc-ring"></div><div class="sc-z">1.0x</div><div class="sc-ctl"><button type="button" data-z="1" aria-label="Zoom in">+</button><button type="button" data-z="-1" aria-label="Zoom out">&minus;</button></div></div>` +
          (small ? "" : `<div class="scope-tip">SCOPE: DRAG TO LOOK · + / − TO ZOOM</div>`);
