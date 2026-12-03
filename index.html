@@ -451,6 +451,12 @@ html.touch body #joy { background: rgba(57,48,75,.25); border-color: rgba(231,19
 html.touch body #joyKnob { opacity: .75; }
 html.touch body #actBtn { font-size: clamp(10px, calc(var(--ctl) * .14), 14px); }
 html.touch body #joy.on { opacity: .7; }
+/* ---- touch landscape: top HUD (chips, CASE bar, fullscreen button) sits a bit lower ---- */
+@media (orientation: landscape) {
+  html.touch header { top: calc(env(safe-area-inset-top) + 12px); }
+  html.touch #missionBar { top: calc(env(safe-area-inset-top) + 18px) !important; }
+  html.touch #fsBtn { top: calc(env(safe-area-inset-top) + 18px); }
+}
 html.touch body #actBtn:active { opacity: .75; }
 </style>
 </head>
